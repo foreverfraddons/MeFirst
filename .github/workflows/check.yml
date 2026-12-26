@@ -1,0 +1,26 @@
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lua syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1 > /dev/null
+          find . -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+      - name: Every file the tocs list exists
+        run: |
+          missing=0
+          for toc in */*.toc; do
+            dir=$(dirname "$toc")
+            while IFS= read -r line || [ -n "$line" ]; do
+              line="${line%$'\r'}"; line="${line//\\//}"
+              case "$line" in ""|"#"*) continue ;; esac
+              [ -f "$dir/$line" ] || { echo "missing: $dir/$line"; missing=1; }
+            done < "$toc"
+          done
+          exit $missing

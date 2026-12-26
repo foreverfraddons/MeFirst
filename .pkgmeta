@@ -1,0 +1,10 @@
+package-as: MeFirst
+
+move-folders:
+  MeFirst/MeFirst: MeFirst
+
+ignore:
+  - README.md
+  - LICENSE
+  - .github
+  - MeFirst/TESTERS.md
