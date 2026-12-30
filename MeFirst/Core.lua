@@ -1400,6 +1400,17 @@ function ns.CheckNewPosts()
     ns.StartScan(false, keys)
 end
 
+-- Auctions that are already on my list but were never checked: search them without
+-- asking for the list again (that answer can come short first, and round it goes)
+function ns.CheckLate()
+    if not next(ns.needCheck) or scanning or wantScan or not AHOpen() then return end
+    if ns.db.pauseBuying and ns.IsBusy() then return end
+    local keys = {}
+    for k in pairs(ns.needCheck) do keys[k] = true end
+    only = keys
+    BeginQueue()
+end
+
 -- After a post: refresh my own auction list (not a search, so it doesn't
 -- touch Blizzard's lists), then check whatever is still unchecked.
 local postToken, postDuringScan = 0, false
@@ -1585,12 +1596,12 @@ OnEvent = function(self, event, ...)
         if wantScan then BeginQueue() else
             -- the first answer can be an empty or half list (the check then ran on that):
             -- whatever turns up afterwards gets its check now, not at the next round
-            if ns.db.auto and lastFinishAt and AHOpen() then
+            if ns.db.auto and (lastFinishAt or scanning) and AHOpen() then
                 local late = false
                 for k, o in pairs(ns.owned) do
                     if not o.waiting and not ns.status[k] then ns.needCheck[k] = true late = true end
                 end
-                if late then C_Timer.After(1, function() ns.CheckNewPosts() end) end
+                if late then C_Timer.After(1, function() ns.CheckLate() end) end
             end
             Refresh()
         end
