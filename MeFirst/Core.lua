@@ -421,7 +421,23 @@ local function ReleaseMsg(h, st, note)
 end
 
 -- is a held alert still about a listing I have? (not sold, cancelled or cancelled-to-repost)
+-- Muted items: still checked and shown, but they never alert. Kept until unmuted.
+function ns.IsMuted(key)
+    local m = ns.db and ns.db.muted
+    return type(m) == "table" and m[key] == true
+end
+function ns.ToggleMute(key)
+    if type(ns.db.muted) ~= "table" then ns.db.muted = {} end
+    if ns.IsMuted(key) then ns.db.muted[key] = nil
+    else
+        ns.db.muted[key] = true
+        ns.held[key] = nil      -- an alert that was waiting isn't wanted any more
+    end
+    ns.UpdateMain()
+end
+
 local function HoldGone(key)
+    if ns.IsMuted(key) then return true end
     local o = ns.owned[key]
     if o then return o.waiting and true or false end
     -- an empty list only counts once the game has answered for my auctions
@@ -513,6 +529,10 @@ function ns.ReleaseHeld()
 end
 
 function ns.Dispatch(alerts, isTest)
+    -- every road an alert takes comes by here: leave out what was muted since it was found
+    local heard = {}
+    for _, a in ipairs(alerts) do if not (a.key and ns.IsMuted(a.key)) then heard[#heard + 1] = a end end
+    alerts = heard
     if #alerts == 0 then return end
     if isTest or not ns.db.spamGuard or not AHOpen() then return ns.SendAlerts(alerts) end
     local now = {}
@@ -1044,8 +1064,14 @@ local function Analyse(key, itemKey, kind, passive)
         alert.key, alert.ahead, alert.front, alert.mine = key, st.ahead, st.front, st.mine
         alert.word = (kind == "commodity") and "unit" or "listing"
     end
-    local release = ns.SpamCheck(key, alert, st)
-    if release then alert = release end
+    if ns.IsMuted(key) then
+        -- what's ahead is remembered as seen, so unmuting doesn't bring up old news
+        alert = nil
+        ns.held[key] = nil
+    else
+        local release = ns.SpamCheck(key, alert, st)
+        if release then alert = release end
+    end
     ns.status[key] = st
     ns.track[key] = state
     return alert, true
@@ -1535,8 +1561,8 @@ OnEvent = function(self, event, ...)
         ns.held = ns.db.held[who]
         local out = {}
         local nowWall = time and time() or 0
-        for _, h in pairs(saved) do
-            if type(h) == "table" and (h.ahead or 0) > 0 and (not h.wall or nowWall - h.wall < 6 * 3600) then
+        for key, h in pairs(saved) do
+            if type(h) == "table" and not ns.IsMuted(key) and (h.ahead or 0) > 0 and (not h.wall or nowWall - h.wall < 6 * 3600) then
                 h.rises = h.rises or 1
                 out[#out + 1] = ReleaseMsg(h, nil, "MeFirst was reloaded before it could see whether they stopped, so check before you repost.")
             end

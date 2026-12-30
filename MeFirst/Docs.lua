@@ -32,6 +32,7 @@ ns.DOCS = {
             "3. The Auctions page has a line for every item you are selling: green FIRST in line means you sell next, red \"25 units ahead\" means 25 units sell before yours (for gear it counts listings).",
             "4. MeFirst checks again on its own every 60 seconds (you can change this), and right after you post something. Scan now checks straight away.",
             "Each line also shows how long your auction has left, in gold when it's under an hour. If you have several up for the same item, it's the one that ends first. Hover over a line for the item's tooltip.",
+            "Don't want to hear about an item? Click the bell on its line (or Mute on its repost page). It stays on the list and is still checked, but it doesn't alert you or count in the red number. It stays muted, even if you post it again, until you click the bell again.",
             "Items with someone ahead are listed at the top. Click one to repost it.",
             "Alerts, Characters, Settings and this Guide are the other pages along the top.",
         },

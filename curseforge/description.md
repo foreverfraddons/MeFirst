@@ -16,6 +16,7 @@ It works alongside your auction addon. Keep using yours for buying, pricing and 
 - **Whispers another character**, so you hear about it while you play on a second account.
 - **Reposts in one click**, at the front price or 1 copper under. It tells you the price, the deposit and what will happen before you click.
 - **Shows the time left** on each auction, and the item's tooltip when you hover over it.
+- **Mutes single items.** Click the bell on an auction you don't want to hear about. It stays on your list, without the alerts.
 - **Ignores your own characters.** Your alts never count as competition.
 
 ![An auction that is first in line](https://raw.githubusercontent.com/foreverfraddons/MeFirst/main/media/06-first-in-line.png)

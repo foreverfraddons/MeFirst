@@ -2,7 +2,7 @@
 ## Title: |cffe0a87fMeFirst|r
 ## Notes: Works alongside your auction addon: alerts you (whisper, noisemaker, banner) when someone gets ahead of you in the sell queue, and reposts you back to the front.
 ## Author: Fatedfr
-## Version: 1.6.1
+## Version: 1.7.0
 ## SavedVariables: MeFirstDB
 ## IconTexture: Interface\AddOns\MeFirst\Media\icon
 ## X-License: All Rights Reserved

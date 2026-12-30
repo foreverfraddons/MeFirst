@@ -21,6 +21,7 @@ Tick each box and note anything odd.
 - [ ] With Questicus installed, MeFirst has the same colours and font. Pick another theme in Questicus, then reopen MeFirst: it follows.
 - [ ] Open the auction house: a small MeFirst tab sits on its right edge. Click it: the window slides out and lists what you're selling. Click again: it tucks away.
 - [ ] Hold Alt and the left mouse button on the tab and drag it to each side of the auction house. On the bottom it sits next to Buy, Sell and Auctions without covering them. The window always opens fully on screen, and the spot is remembered after `/reload`.
+- [ ] Click the bell on an auction line: the bell gets a line through it, the item stops alerting and leaves the red number. Click again: alerts are back. A mute is remembered after `/reload`.
 - [ ] Close and reopen the auction house: the tab is open or tucked away, the way you left it.
 - [ ] When someone is ahead of you, the tab turns red with the number of items.
 - [ ] Post something cheaper than an existing listing: the line shows FIRST in line.

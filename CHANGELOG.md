@@ -1,3 +1,7 @@
+# MeFirst 1.7.0
+
+- **Mute an item.** Click the bell on its line, or Mute on its repost page. It stays on your list and is still checked, but it doesn't alert you or count in the red number. Click the bell again to turn its alerts back on.
+
 # MeFirst 1.6.1
 
 First public version.

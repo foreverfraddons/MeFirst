@@ -202,6 +202,10 @@ for e, at in [("left", 100), ("bottom", 100), ("top", 300), ("right", 300)]:
     rs = [g.MeFirstHolder, g.MeFirstTab, g.AHT60, g.AHT140, g.AHT220, g.AHT324]
     L.execute("ns.CloseMain(true)"); shoot("tab_" + e, full, rs)
     L.execute("ns.ShowMain()"); shoot("open_" + e, full, rs)
+L.execute("""for k in pairs(ns.owned) do if (ns.status[k] and ns.status[k].ahead or 0) > 0 then ns.db.muted = { [k] = true } MUTED = k break end end ns.GoTo('auctions') ns.ShowMain('auctions') ns.UpdateMain()""")
+shoot("muted", full, [g.MeFirstHolder, g.MeFirstTab])
+L.execute("ns.ShowRepost(MUTED)"); shoot("muted_page", full, [g.MeFirstHolder, g.MeFirstTab])
+L.execute("ns.db.muted = nil")
 for i in range(1, 11):
     L.execute(f"ns.ShowSetup({i})"); shoot(f"setup{i}", (670, 250, 1250, 830), [g.MeFirstSetup])
 L.execute("ns.ShowSetup(2) S2=ns.setup")

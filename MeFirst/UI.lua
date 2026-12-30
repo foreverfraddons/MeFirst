@@ -330,15 +330,18 @@ end
 
 function ns.UpdateTab()
     if not ns.db then return end
-    local behind, total, known = 0, 0, 0
+    local behind, total, known, quiet = 0, 0, 0, 0
     for key, o in pairs(ns.owned) do
         total = total + 1
         local st = ns.status[key]
         if st and not o.waiting then
             if st.at then known = known + 1 end      -- really checked, not just asked
-            if (st.ahead or 0) > 0 then behind = behind + 1 end
+            if (st.ahead or 0) > 0 then
+                if ns.IsMuted(key) then quiet = quiet + 1 else behind = behind + 1 end
+            end
         end
     end
+    tab.quiet = quiet      -- behind, but muted
     tab.behind, tab.total, tab.known = behind, total, known
     -- the arrow points the way the drawer will move
     local left = main.isOpen and true or false
@@ -400,7 +403,7 @@ tab:SetScript("OnEnter", function(self)
     local t
     if self.total == 0 then t = "No active auctions found."
     elseif self.behind == 0 and self.known == 0 then t = "Your auctions haven't been checked yet."
-    elseif self.behind == 0 then t = "Nobody seen ahead of you."
+    elseif self.behind == 0 then t = self.quiet > 0 and "Nobody seen ahead of you, apart from muted items." or "Nobody seen ahead of you."
     else t = "Someone is ahead of you on " .. self.behind .. " of your " .. self.total .. (self.total == 1 and " item." or " items.") end
     GameTooltip:SetText("MeFirst\n" .. t .. "\nClick to " .. (main.isOpen and "tuck it away." or "open.") .. "\nAlt + hold left click to move this tab.", 1, 1, 1, 1, true)
     GameTooltip:Show()
@@ -873,9 +876,21 @@ function ns.ItemTip(owner, key, extra)
         line(n > 1 and left ~= last and (n .. " auctions up: first ends in " .. left .. ", last in " .. last)
             or n > 1 and (n .. " auctions up, time left: " .. left) or ("Time left: " .. left), soon and "gold" or "text")
     end
+    if ns.IsMuted(key) then line("Muted: no alerts for this item.", "gold") end
     local more = extra and extra()
     if more then line(more, "dim") end
     tip:Show()
+end
+
+function ns.MuteTip(key)
+    if ns.IsMuted(key) then return "Muted: this item doesn't alert you.\nClick to turn its alerts back on." end
+    return "Mute this item.\nIt stays on the list and is still checked, but it won't alert you or count in the red number."
+end
+
+function ns.ShowMuteTip(owner, key)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(ns.MuteTip(key), 1, 1, 1, 1, true)
+    GameTooltip:Show()
 end
 
 local function NewRow(i)
@@ -885,8 +900,30 @@ local function NewRow(i)
     local box = T.Box(r, { fill = "bg2" })
     r.icon = ns.GameIcon(r, 32)
     r.icon:SetPoint("LEFT", 9, 0)
+    -- the bell: mute this item
+    local bell = CreateFrame("Button", nil, r)
+    r.bell = bell
+    bell:SetSize(24, 22)
+    bell.icon = T.Icon(bell, "alerts", 15, "dim")
+    bell.icon:SetPoint("CENTER")
+    function bell:Paint()
+        local off = r.key and ns.IsMuted(r.key)
+        self.icon:SetTexture(T.MEDIA .. (off and "mute" or "alerts"))
+        self.icon:Tint(self.over and "text" or off and "gold" or "dim")
+    end
+    bell:SetScript("OnClick", function(self)
+        if not r.key then return end
+        ns.ToggleMute(r.key)
+        self:GetScript("OnEnter")(self)
+    end)
+    bell:SetScript("OnEnter", function(self)
+        self.over = r.key
+        self:Paint()
+        ns.ShowMuteTip(self, r.key)
+    end)
+    bell:SetScript("OnLeave", function(self) self.over = nil self:Paint() GameTooltip:Hide() end)
     r.act = T.Text(r, 12, "gold")
-    r.act:SetPoint("TOPRIGHT", -10, -9)
+    r.act:SetPoint("TOPRIGHT", -32, -9)
     r.act:SetJustifyH("RIGHT")
     r.act:SetHeight(14)      -- also when empty: the texts beside it line up on it
     r.left = T.Text(r, 12, "dim")
@@ -921,6 +958,7 @@ function ns.Short(key)
         local short = st.short or st.text or ""
         -- spam protection is holding the alert: they may still be posting
         if ns.held[key] then short = short:gsub(", front.*", "") .. ", waiting for them to stop" end
+        if ns.IsMuted(key) then return short, "dim" end
         return short, function() return T.Mix("bad", "text", 0.25) end
     end
     return st.short or st.text or "", "dim"
@@ -950,7 +988,10 @@ local function DrawAuctions()
         r.left:SetText(left and (left .. " left") or "")
         r.left:Tint(soon and "gold" or "dim")
         r.act:ClearAllPoints()
-        r.act:SetPoint(left and "TOPRIGHT" or "RIGHT", -10, left and -9 or 0)
+        r.act:SetPoint(left and "TOPRIGHT" or "RIGHT", -32, left and -9 or 0)
+        r.bell:ClearAllPoints()
+        r.bell:SetPoint(left and "TOPRIGHT" or "RIGHT", -5, left and -5 or 0)
+        r.bell:Paint()
         r.ready = false
         if o.waiting then
             -- a cancelled listing: offer Post once it's back in the bags
@@ -960,7 +1001,7 @@ local function DrawAuctions()
         elseif r.go then
             r.ready = true
             r.act:SetText("Repost")
-            r.act:Tint("gold")
+            r.act:Tint(ns.IsMuted(k) and "dim" or "gold")
         elseif st and st.mine and (st.ahead or 0) == 0 then
             r.act:SetText("First")
             r.act:Tint("good")
@@ -970,14 +1011,15 @@ local function DrawAuctions()
         r:Show()
         -- the list moved under the mouse: the tooltip follows the item that's there now
         if r.over and r.over ~= k then r:GetScript("OnEnter")(r) end
+        if r.bell.over and r.bell.over ~= k then r.bell:GetScript("OnEnter")(r.bell) end
     end
-    for i = #keys + 1, #rows do rows[i].key = nil if rows[i].over then rows[i].over = nil GameTooltip:Hide() end rows[i]:Hide() end
+    for i = #keys + 1, #rows do rows[i].key = nil if rows[i].over or rows[i].bell.over then rows[i].over, rows[i].bell.over = nil, nil GameTooltip:Hide() end rows[i]:Hide() end
     if #keys == 0 then
         head.sum:SetText("")
         empty.text:SetText(ns.AHOpen() and "No active auctions found. Post something and it shows up here."
             or "Open the auction house and your auctions show up here.")
     else
-        head.sum:SetText((tab.behind or 0) > 0 and ("Someone is ahead on " .. tab.behind .. " of " .. #keys) or (tab.known or 0) > 0 and "Nobody seen ahead of you" or "Not checked yet")
+        head.sum:SetText((tab.behind or 0) > 0 and ("Someone is ahead on " .. tab.behind .. " of " .. #keys) or (tab.known or 0) > 0 and ((tab.quiet or 0) > 0 and "Only muted items are behind" or "Nobody seen ahead of you") or "Not checked yet")
         empty.text:SetText("")
     end
     empty.h = #keys == 0 and 60 or #keys * STEP

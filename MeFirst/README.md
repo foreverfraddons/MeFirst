@@ -38,6 +38,8 @@ Pick what you hear about under Tell me when on the Alerts page: someone undercut
 
 Each line also shows how long your auction has left, in gold when it's under an hour. If you have several up for the same item, it's the one that ends first. Hover over a line for the item's tooltip.
 
+Don't want to hear about an item? Click the bell on its line (or Mute on its repost page). It stays on the list and is still checked, but it doesn't alert you or count in the red number. It stays muted, even if you post it again, until you click the bell again.
+
 Items with someone ahead are listed at the top. Click one to repost it.
 
 Alerts, Characters, Settings and this Guide are the other pages along the top.

@@ -2070,6 +2070,55 @@ do
     AH.cancelMine(k)
 end
 
+section("1.7.0: mute an item")
+;(function()
+    ns.db.alertMode, ns.db.spamGuard, ns.db.whisper, ns.db.interval = "any", false, true, 600 ns.RestartTicker()
+    if not ns.AHOpen() then M.openAH() end
+    local a = AH.item(99980, "commodity", "Quiet Ore") local ak = ns.KeyStr(a)
+    local b = AH.item(99981, "commodity", "Loud Ore") local bk = ns.KeyStr(b)
+    local function scan() ns.StartScan(true) M.advance(60) end
+    AH.post(a, 100, true, 10) AH.post(b, 100, true, 10) scan()
+    ns.ShowMain("auctions") ns.UpdateMain()
+    local function row(k) ns.UpdateMain() for _, r in ipairs(ns.main.rows) do if r.key == k then return r end end end
+    local before = ns.tab.behind
+    local page = ns.page
+    row(ak).bell:Click()
+    ok(ns.IsMuted(ak) and not ns.IsMuted(bk) and ns.page == page, "the bell mutes that item only, and doesn't open its page")
+    AH.post(a, 90, "X", 5) AH.post(b, 90, "X", 5) M.reset_logs() scan()
+    ok(#M.whispers == 1 and M.whispers[1].msg:find("Loud Ore"), "only the other item alerts")
+    ok(ns.status[ak].ahead == 5 and row(ak).sub:GetText():find("ahead"), "the muted one is still checked and shown")
+    ok(ns.tab.behind == before + 1 and ns.tab.quiet == 1, "and isn't in the red number")
+    ok(row(ak).go, "it can still be reposted")
+    row(ak).bell:Click() M.reset_logs() scan()
+    ok(not ns.IsMuted(ak) and #M.whispers == 0 and ns.tab.behind == before + 2, "unmuted: counted again, no old news")
+    AH.post(a, 80, "X", 5) M.reset_logs() scan()
+    ok(#M.whispers == 1, "and new ones alert")
+    -- while an alert is held by spam protection
+    ns.db.spamGuard, ns.db.spamWait = true, 60
+    AH.post(a, 70, "X", 5) ns.StartScan(true) M.advance(20)
+    ok(ns.held[ak], "held")
+    ns.ShowRepost(ak) ok(ns.repost.mute:GetText() == "Mute", "the repost page has the button")
+    M.reset_logs() ns.repost.mute:Click()
+    ok(ns.repost.mute:GetText() == "Unmute" and not ns.held[ak], "muting drops the alert that was waiting")
+    M.advance(120) scan() ns.ReleaseHeld()
+    ok(#M.whispers == 0, "and it's never told")
+    -- muted while its check is on the way
+    ns.db.spamGuard = false ns.ToggleMute(ak) AH.post(a, 60, "X", 5) M.reset_logs()
+    ns.StartScan(true) ns.ToggleMute(ak) M.advance(60)
+    ok(#M.whispers == 0, "muted during a check: quiet")
+    -- muted during a check, then the auction house closes before it ends
+    ns.ToggleMute(ak) AH.post(a, 50, "X", 5) M.reset_logs() ns.StartScan(true)
+    local tries = 0
+    while tries < 60 and not (ns.status[ak] and ns.status[ak].front == 50) do M.advance(0.5) tries = tries + 1 end
+    local running = ns.IsScanning()
+    ns.ToggleMute(ak) M.closeAH() M.advance(5)
+    ok(running and #M.whispers == 0, "muted, then the auction house closes in the middle of a check: quiet")
+    M.openAH() M.advance(60) ns.ToggleMute(ak)
+    ns.db.muted = "broken" ok(not ns.IsMuted(ak), "a broken saved value does no harm")
+    ns.ToggleMute(ak) ok(ns.IsMuted(ak), "and muting works again") ns.ToggleMute(ak)
+    ns.GoTo("auctions") AH.cancelMine(a) AH.cancelMine(b) scan()
+end)()
+
 section("no Lua errors anywhere")
 ok(#M.errors == 0, "errors: " .. table.concat(M.errors, " | "))
 
