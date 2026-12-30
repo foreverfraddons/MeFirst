@@ -3,8 +3,18 @@ package-as: MeFirst
 move-folders:
   MeFirst/MeFirst: MeFirst
 
+# what changed, shown with each file on CurseForge
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 ignore:
   - README.md
   - LICENSE
+  - CHANGELOG.md
+  - curseforge
+  - media
+  - tests
+  - tools
   - .github
   - MeFirst/TESTERS.md

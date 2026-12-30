@@ -2,7 +2,7 @@ name: Release
 # Run by hand (Actions -> Release -> Run workflow) once the CurseForge project exists:
 #   1. MeFirst/MeFirst.toc has "## X-Curse-Project-ID: <id>"
 #   2. the repository secret CF_API_KEY is set
-# Every run bumps the patch version (toc), tags vX.Y.Z-beta and uploads to CurseForge.
+# Every run after the first bumps the patch version (toc). It tags vX.Y.Z-beta and uploads to CurseForge.
 on:
   workflow_dispatch:
 permissions:
@@ -31,11 +31,12 @@ jobs:
           git pull --rebase origin main
           cur=$(grep '^## Version:' MeFirst/MeFirst.toc | sed 's/## Version: *//' | tr -d '\r')
           IFS=. read -r a b c <<< "$cur"
-          new="$a.$b.$((c + 1))"
+          # the version in the toc goes out as it is the first time; after that each run is the next one
+          if git rev-parse -q --verify "refs/tags/v$cur-beta" > /dev/null; then new="$a.$b.$((c + 1))"; else new="$cur"; fi
           sed -i "s/^## Version: .*/## Version: $new/" MeFirst/MeFirst.toc
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Version $new [skip ci]"
+          git diff --quiet || git commit -am "Version $new [skip ci]"
           git tag "v$new-beta"
           git push --atomic origin HEAD:main "refs/tags/v$new-beta"
           echo "tag=v$new-beta" >> "$GITHUB_OUTPUT"

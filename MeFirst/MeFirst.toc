@@ -1,12 +1,17 @@
 ## Interface: 16001, 120007
-## Title: |cff3fbf3fMeFirst|r
+## Title: |cffe0a87fMeFirst|r
 ## Notes: Works alongside your auction addon: alerts you (whisper, noisemaker, banner) when someone gets ahead of you in the sell queue, and reposts you back to the front.
 ## Author: Fatedfr
-## Version: 1.3.2
-## X-License: All Rights Reserved
+## Version: 1.6.1
 ## SavedVariables: MeFirstDB
+## IconTexture: Interface\AddOns\MeFirst\Media\icon
+## X-License: All Rights Reserved
+## X-Credits: Fatedfr (design, code and artwork)
+## X-Website: https://github.com/foreverfraddons/MeFirst
+## X-Feedback: https://github.com/foreverfraddons/MeFirst/issues
 
 Core.lua
+Theme.lua
 Docs.lua
 UI.lua
 Options.lua

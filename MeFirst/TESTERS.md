@@ -1,4 +1,4 @@
-# MeFirst 1.3.2: testing notes
+# MeFirst 1.5.0: testing notes
 
 Thanks for testing MeFirst. It's an auction house helper for WoW: Forever that works next to your usual auction addon (Auctionator, TSM, aux or Blizzard's own window). Full instructions are in README.md and in game with `/mf help` (or `/mefirst help`).
 
@@ -15,7 +15,14 @@ Tick each box and note anything odd.
 
 **Basics**
 - [ ] `/mf test` plays the sound, flashes the taskbar icon (if you're tabbed out), shows the banner and whispers you.
-- [ ] Open the auction house: the MeFirst window appears beside it and lists what you're selling.
+- [ ] The drawer slides out of the auction house's edge and back smoothly, and the tab rides along with it.
+- [ ] Every page (Auctions, Alerts, Characters, Settings, Guide) is easy to read: nothing cut off, nothing overlapping.
+- [ ] Click an item you're behind on: its repost page slides in. "< Auctions" goes back.
+- [ ] With Questicus installed, MeFirst has the same colours and font. Pick another theme in Questicus, then reopen MeFirst: it follows.
+- [ ] Open the auction house: a small MeFirst tab sits on its right edge. Click it: the window slides out and lists what you're selling. Click again: it tucks away.
+- [ ] Hold Alt and the left mouse button on the tab and drag it to each side of the auction house. On the bottom it sits next to Buy, Sell and Auctions without covering them. The window always opens fully on screen, and the spot is remembered after `/reload`.
+- [ ] Close and reopen the auction house: the tab is open or tucked away, the way you left it.
+- [ ] When someone is ahead of you, the tab turns red with the number of items.
 - [ ] Post something cheaper than an existing listing: the line shows FIRST in line.
 - [ ] Have a friend (or alt on another account) post the same item at your price after you: within a minute you get "posted after you" and the line shows how many units are ahead.
 - [ ] Have them post cheaper: you get "undercut you".
@@ -39,7 +46,7 @@ Tick each box and note anything odd.
 
 **Your characters**
 - [ ] Log in on an alt with MeFirst once. That alt's auctions never show as competition for your main.
-- [ ] Add a character on another account with `/mf alt First Last`, using the full two-part name (or Settings > My other characters). Their auctions don't count either.
+- [ ] Add a character on another account with `/mf alt First Last`, using the full two-part name (or the Characters page). Their auctions don't count either.
 - [ ] A stranger who only shares your alt's first name still counts as competition.
 
 **With other addons**

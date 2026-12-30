@@ -1,6 +1,6 @@
 # MeFirst
 
-Auction queue watcher for World of Warcraft: Forever. Version 1.3.2.
+Auction queue watcher for World of Warcraft: Forever. Version 1.5.0.
 
 This file is generated from the in-game guide (`/mf help`), so both always say the same thing.
 
@@ -24,47 +24,51 @@ The auction house shows all listings at one price as a single row, so MeFirst co
 
 Gear works a little differently: buyers pick gear by price, so for gear only cheaper listings count as ahead. Newer listings at your exact price are shown ("3 newer listings at your price") but don't alert you.
 
-If you would rather only hear about the first case, set Alert me when to "Only when undercut" in the settings.
+Pick what you hear about under Tell me when on the Alerts page: someone undercuts you, someone posts after you, or both (the default).
 
 ## 3. Using it at the auction house
 
 1. Post your auctions as normal.
 
-2. Keep the auction house window open. The MeFirst window appears beside it.
+2. Keep the auction house window open. MeFirst is the small tab on its right edge: click it and MeFirst slides out, click again to tuck it away. A green check on the tab means nobody was seen ahead of you; a red number means someone is ahead of you on that many items. To move the tab, hold Alt and the left mouse button on it and drag it to any side of the auction house. Along the bottom or top it becomes a normal tab next to the others. The drawer opens whichever way fits on your screen.
 
-3. Every item you are selling gets a line: green FIRST in line means you sell next, red "25 units ahead" means 25 units sell before yours (for gear it counts listings).
+3. The Auctions page has a line for every item you are selling: green FIRST in line means you sell next, red "25 units ahead" means 25 units sell before yours (for gear it counts listings).
 
 4. MeFirst checks again on its own every 60 seconds (you can change this), and right after you post something. Scan now checks straight away.
 
-Items with someone ahead are listed at the top.
+Each line also shows how long your auction has left, in gold when it's under an hour. If you have several up for the same item, it's the one that ends first. Hover over a line for the item's tooltip.
 
-## 4. Alerts and whispering another character
+Items with someone ahead are listed at the top. Click one to repost it.
+
+Alerts, Characters, Settings and this Guide are the other pages along the top.
+
+## 4. Alerts and whispers
 
 Each new auction that gets ahead of you is reported once, so you aren't spammed. If you repost and get back to the front, you'll be warned again next time someone passes you.
 
-Whisper to another character: open Settings, type the name in Whisper to and press Enter (or use /mf whisper Name). Leave it empty, or type /mf whisper me, to whisper yourself.
+Whisper to another character: open the Alerts page, type the name under Whisper and press Enter (or use /mf whisper Name). Leave it empty, or type /mf whisper me, to whisper yourself.
 
 That character has to be logged in to receive it. Use the full two-part WoW Forever name, like Saphira Oakhallow, with no realm: the game only delivers whispers to the name alone. If the game says they aren't online, MeFirst tells you.
 
-Noisemaker: pick a sound, how many times it plays and which volume channel it uses. Use the Test buttons to hear it.
+Noisemaker: pick a sound, how many times it plays and which volume channel it uses. Test sound plays it.
 
 Spam protection (on by default): some sellers, and posting addons, put up stack after stack, a few seconds apart. Without protection each stack would be its own whisper and sound. With it, MeFirst holds the alert and keeps watching that item. Every new post ahead of you restarts the wait. Once nobody has posted ahead of you for the time you set (60 seconds unless you change it), you get ONE alert: how many are ahead of you now, and that it should be safe to repost.
 
-Why wait? On WoW Forever the newest listing sells first, so reposting in the middle of someone's batch just puts you behind their next stack. Set the wait in Settings (1 second up to an hour) or with /mf spam 45. The cost: even a single post ahead of you is reported after that wait. If the auction house closes while an alert is held, it goes out right away so nothing is lost.
+Why wait? On WoW Forever the newest listing sells first, so reposting in the middle of someone's batch just puts you behind their next stack. Set the wait on the Alerts page (1 second up to an hour) or with /mf spam 45. The cost: even a single post ahead of you is reported after that wait. If the auction house closes while an alert is held, it goes out right away so nothing is lost.
 
 ## 5. Repost to be first
 
-When someone is ahead of you, the line gets a Repost button. It opens a small panel with your price, the front price and the price it will post at.
+When someone is ahead of you, its line on the Auctions page says Repost. Click it for the repost page: the front price, your price, and what one click will do. The button at the left goes back to the list.
 
 If you have more of the item in your bags, click Post: a new listing goes up at the front price, and because the newest listing sells first, you're back in front. Your old listing stays up behind it.
 
 If you have none in your bags, the button is Cancel my listing. The deposit is lost, and the item comes back by mail, which can take up to an hour. Once it's back in your bags, the line shows Post.
 
-Every click does one thing: one post, one cancel or one confirm. MeFirst never posts or cancels by itself. In Settings you can choose to match the front price (the default) or go 1 copper under, and how long reposts last.
+Every click does one thing: one post, one cancel or one confirm. MeFirst never posts or cancels by itself. Choose to match the front price (the default) or go 1 copper under, and how long it lasts, right there or on the Settings page. MeFirst remembers your last choice.
 
 ## 6. Your characters and other addons
 
-Your own characters never count as competition. Every character that logs in with MeFirst is remembered automatically. For characters on another WoW account, add them in Settings (My other characters) or with /mf alt Name. Use the full two-part name; names are matched without the realm, because WoW Forever's realm label is different on every game client.
+Your own characters never count as competition. Every character that logs in with MeFirst is remembered automatically. For characters on another WoW account, add them on the Characters page or with /mf alt Name. Use the full two-part name; names are matched without the realm, because WoW Forever's realm label is different on every game client.
 
 MeFirst shares the auction house politely: when another addon or Blizzard's window searches, MeFirst waits a few seconds before its own next search, and it reads their results instead of searching again. It never changes another addon's prices or windows.
 
@@ -72,8 +76,8 @@ If another addon already uses /mf, MeFirst leaves it alone and uses /mefirst ins
 
 ## 7. Commands
 
-- `/mf` show or hide the MeFirst window
-- `/mf settings` open the settings window
+- `/mf` open MeFirst or tuck it away
+- `/mf settings` open the Settings page
 - `/mf scan` check your auctions now
 - `/mf test` send a test alert with your current settings
 - `/mf whisper Name` send alerts to another character
@@ -87,7 +91,7 @@ If another addon already uses /mf, MeFirst leaves it alone and uses /mefirst ins
 - `/mf noise, /mf flash, /mf banner, /mf chat` turn each alert on or off
 - `/mf auto` turn automatic rescans on or off
 - `/mf interval 45` seconds between automatic rescans (15 to 600)
-- `/mf help` open this guide (/mf help 3 opens page 3)
+- `/mf help` open this guide (/mf help 3 opens topic 3)
 - /mefirst works for all of these too.
 
 ## 8. Good to know
@@ -98,7 +102,7 @@ If an item shows "no answer, will retry", the auction house was busy. It is chec
 
 MeFirst checks one item per second, so a long list takes a little while. That keeps it well inside the auction house's search limit and leaves room for your own searches.
 
-Something wrong? Type /mf test to check your alerts, and send any error text to Fatedfr.
+Something wrong? Type /mf test to check your alerts, and report it with any error text (see Credits and contact).
 
 ## 9. What MeFirst can't see
 
@@ -109,6 +113,16 @@ MeFirst learns your place in line when it first sees a listing. If that is well 
 If a seller behind you cancels at the same moment someone new posts at your price, the totals can cancel out. MeFirst still spots the new seller by name and shows "some units ahead", but it can't tell exactly how many.
 
 When one of your characters and a stranger sell at the same price, the game doesn't say how many units are whose, so that whole price counts as competition.
+
+## 10. Credits and contact
+
+MeFirst is made by Fatedfr, who also makes Questicus and Command Center. Its look follows Questicus.
+
+Found a bug, or have an idea? Leave a comment on MeFirst's CurseForge page, or open an issue on GitHub at the address below. Say what you did, what happened, your MeFirst version, and paste any error text.
+
+Copyright (c) 2026 Fatedfr. All rights reserved. Use it freely for your own play; copying, changing or re-uploading it needs written permission (see LICENSE.txt in the addon's folder).
+
+World of Warcraft and its names, icons and artwork belong to Blizzard Entertainment. MeFirst is not made or endorsed by Blizzard Entertainment.
 
 ## Install
 

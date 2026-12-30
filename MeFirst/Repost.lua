@@ -68,7 +68,7 @@ function ns.FrontAuction(key)
     if not o or o.waiting or not (st and st.mine) then return nil end
     local commodity = ns.kind[key] == "commodity"
     local mode = "unit"
-                if commodity then mode = ns.db.priceMode end   -- nil = not learned yet
+    if commodity then mode = ns.db.priceMode end   -- nil = not learned yet
     local byUnit, byStack = {}, {}
     for id, price in pairs(o.prices or {}) do
         local q = (o.qty and o.qty[id]) or 1
@@ -95,48 +95,124 @@ end
 -- Panel
 ---------------------------------------------------------------------------
 
-local panel = ns.Window("MeFirstRepost", 330, 250, C.green .. "Repost" .. C.r .. " to be first")
+local T = ns.T
+local W = ns.PAGE_W
+local panel = ns.NewPage("repost", "auctions")
 ns.repost = panel
-panel.item = ns.Label(panel, "", "GameFontHighlight")
-panel.item:SetPoint("TOPLEFT", 12, -38)
-panel.item:SetWidth(306)
+
+local top = panel:Add(26)
+panel.back = ns.Button(top, "< Auctions", 88, function() panel:Done() end)
+panel.back:SetPoint("LEFT")
+local title = T.Text(top, 17, "accent")
+title:SetPoint("LEFT", panel.back, "RIGHT", 10, 0)
+title:SetText("Repost to be first")
+
+local card = panel:Add(60)
+T.Box(card, { fill = "bg2" })
+panel.icon = ns.GameIcon(card, 40)
+panel.icon:SetPoint("LEFT", 10, 0)
+panel.item = T.Text(card, 15, "text")
+panel.item:SetPoint("TOPLEFT", 62, -12)
+panel.item:SetWidth(W - 74)
 panel.item:SetWordWrap(false)
-panel.info = ns.Label(panel, "", "GameFontHighlightSmall")
-panel.info:SetPoint("TOPLEFT", 12, -60)
-panel.info:SetWidth(306)
+panel.place = T.Text(card, 12, "dim")
+panel.place:SetPoint("BOTTOMLEFT", 62, 12)
+panel.place:SetWordWrap(false)
+panel.left = T.Text(card, 12, "dim")
+panel.left:SetPoint("BOTTOMRIGHT", -12, 12)
+panel.left:SetJustifyH("RIGHT")
+panel.left:SetHeight(14)
+panel.place:SetPoint("RIGHT", panel.left, "LEFT", -8, 0)
+card:EnableMouse(true)
+card:SetScript("OnEnter", function(self) if panel.key then ns.ItemTip(self, panel.key) end end)
+card:SetScript("OnLeave", function() GameTooltip:Hide() end)
+panel.card = card
+
+local prices = panel:Add(50)
+local function PriceCard(x, label)
+    local f = CreateFrame("Frame", nil, prices)
+    f:SetSize((W - 8) / 2, 50)
+    f:SetPoint("TOPLEFT", x, 0)
+    T.Box(f, { fill = "bg2" })
+    local l = T.Text(f, 12, "dim")
+    l:SetPoint("TOPLEFT", 12, -8)
+    l:SetText(label)
+    local v = T.Text(f, 16, "text")
+    v:SetPoint("BOTTOMLEFT", 12, 8)
+    return v
+end
+panel.front = PriceCard(0, "Front price")
+panel.mine = PriceCard((W - 8) / 2 + 8, "Yours")
+
+-- what you can choose only shows when there's something to post
+-- (they stay where they are while the game asks to confirm, only switched off, so
+-- nothing moves under your mouse between the two clicks)
+local function Posting() local m = panel.key and panel:Mode() return m == "post" or m == "confirm" end
+local function Again() panel.confirm, panel.note = nil, nil end
+local at = panel:Add(46, { when = Posting })
+local al = T.Text(at, 13, "text")
+al:SetPoint("TOPLEFT")
+al:SetText("Post at")
+panel.priceChoice = ns.Choice(at, 0, -20, "repostPrice", ns.REPOST_SHORT, Again)
+local lasts = panel:Add(46, { when = Posting })
+local ll = T.Text(lasts, 13, "text")
+ll:SetPoint("TOPLEFT")
+ll:SetText("Lasts")
+panel.lastsChoice = ns.Choice(lasts, 0, -20, "duration", ns.DURATIONS, Again)
+
+local qty = panel:Add(26, { when = function() return Posting() and panel.kind == "commodity" end })
+panel.qtyLabel = T.Text(qty, 13, "text")
+panel.qtyLabel:SetPoint("LEFT")
+panel.qtyLabel:SetText("How many")
+panel.minus = ns.Button(qty, "-", 26, function() panel:SetQty(panel.qty - 1) end)
+panel.minus:SetPoint("LEFT", 90, 0)
+panel.qtyText = T.Text(qty, 13, "text")
+panel.qtyText:SetPoint("LEFT", panel.minus, "RIGHT", 4, 0)
+panel.qtyText:SetWidth(56)
+panel.qtyText:SetJustifyH("CENTER")
+panel.plus = ns.Button(qty, "+", 26, function() panel:SetQty(panel.qty + 1) end)
+panel.plus:SetPoint("LEFT", panel.qtyText, "RIGHT", 4, 0)
+panel.all = ns.Button(qty, "All", 44, function() panel:SetQty(panel.have or 1) end)
+panel.all:SetPoint("LEFT", panel.plus, "RIGHT", 6, 0)
+
+local act = panel:Add(36)
+panel.action = ns.Button(act, "", W, function() panel:DoAction() end, { main = true, h = 36, size = 14 })
+panel.action:SetPoint("LEFT")
+
+-- the way out of a confirm (below the big button, so that one never moves)
+local drop = panel:Add(26, { when = function() return panel.key ~= nil and panel:Mode() == "confirm" end })
+panel.dont = ns.Button(drop, "Don't post", 96, function() panel.confirm, panel.note = nil, nil ns.UpdateMain() end)
+panel.dont:SetPoint("LEFT")
+
+local warnRow = panel:Add(18, { when = function() return (panel.warn:GetText() or "") ~= "" end })
+panel.warn = T.Text(warnRow, 12, "dim")
+panel.warn:SetPoint("TOPLEFT")
+panel.warn:SetWidth(W)
+
+local infoRow = panel:Add(60)
+panel.info = T.Text(infoRow, 12, "dim")
+panel.info:SetPoint("TOPLEFT")
+panel.info:SetWidth(W)
 panel.info:SetJustifyV("TOP")
 panel.info:SetSpacing(3)
 
-panel.qtyLabel = ns.Label(panel, "Quantity", "GameFontHighlight")
-panel.qtyLabel:SetPoint("TOPLEFT", 12, -150)
-panel.minus = ns.Button(panel, "-", 24, function() panel:SetQty(panel.qty - 1) end)
-panel.minus:SetPoint("TOPLEFT", 110, -145)
-panel.qtyText = ns.Label(panel, "", "GameFontHighlight")
-panel.qtyText:SetPoint("LEFT", panel.minus, "RIGHT", 4, 0)
-panel.qtyText:SetWidth(60)
-panel.qtyText:SetJustifyH("CENTER")
-panel.plus = ns.Button(panel, "+", 24, function() panel:SetQty(panel.qty + 1) end)
-panel.plus:SetPoint("LEFT", panel.qtyText, "RIGHT", 4, 0)
-panel.all = ns.Button(panel, "All", 44, function() panel:SetQty(panel.have or 1) end)
-panel.all:SetPoint("LEFT", panel.plus, "RIGHT", 6, 0)
-
-panel.warn = ns.Label(panel, "", "GameFontHighlightSmall")
-panel.warn:SetPoint("TOPLEFT", 12, -178)
-panel.warn:SetWidth(306)
-
-panel.action = ns.Button(panel, "", 200, function() panel:DoAction() end)
-panel.action:SetPoint("BOTTOMLEFT", 12, 12)
-panel.forget = ns.Button(panel, "Forget", 90, function()
+local last = panel:Add(26, { when = function() local o = ns.owned[panel.key or ""] return o ~= nil and o.waiting == true end })
+panel.forget = ns.Button(last, "Stop waiting for it", 140, function()
     if panel.key and ns.waiting[panel.key] then
         ns.waiting[panel.key] = nil
         ns.owned[panel.key] = nil
         ns.status[panel.key] = nil
         ns.Print("MeFirst stopped waiting for that item.")
     end
-    panel:Hide()
-    if ns.UpdateMain then ns.UpdateMain() end
+    panel:Done()
 end)
-panel.forget:SetPoint("BOTTOMRIGHT", -12, 12)
+panel.forget:SetPoint("LEFT")
+
+-- back to the list
+function panel:Done()
+    self.confirm, self.note = nil, nil
+    if ns.page == "repost" then ns.GoTo("auctions", -60) end
+end
 
 function panel:SetQty(n)
     self.qty = math.max(1, math.min(self.have or 1, math.floor(n or 1)))
@@ -161,7 +237,7 @@ end
 function panel:Refresh()
     local key = self.key
     local o = key and ns.owned[key]
-    if not o then self:Hide() return end
+    if not o then self:Done() return end
     local kind = ns.kind[key] or "commodity"
     local st = ns.status[key] or {}
     local have, loc, bag, slot = ns.FindInBags(o, kind)
@@ -177,26 +253,44 @@ function panel:Refresh()
     end
     if kind ~= "commodity" then self.qty = 1 end
 
-    self.item:SetText(o.link or "?")
+    self.item:SetText(ns.ItemName(o.link))
+    self.icon.tex:SetTexture(ns.ItemIcon(o.itemKey.itemID))
+    local short, tint = ns.Short(key)
+    self.place:SetText(short)
+    self.place:Tint(tint)
+    local left, soon = ns.TimeLeft(o)
+    self.left:SetText(left and (left .. " left") or "")
+    self.left:Tint(soon and "gold" or "dim")
+    self.front:SetText(st.front and Money(st.front) or "?")
+    self.mine:SetText(st.mine and Money(st.mine) or "?")
     local price = ns.RepostPrice(st)
     local fresh = st.at and (GetTime() - st.at) <= FRESH
     local lines = {}
-    if st.mine then lines[#lines + 1] = "Your price: " .. Money(st.mine) end
-    if st.front then lines[#lines + 1] = "Front price: " .. Money(st.front) end
-    if price then
-        lines[#lines + 1] = "Post at: " .. C.gold .. Money(price) .. C.r ..
-            (ns.db.repostPrice == "under" and "  (1 copper under the front)" or "  (matches the front; newest sells first)")
-    end
-    lines[#lines + 1] = "In your bags: " .. have .. "   Duration: " .. DurationLabel()
+    -- a pending confirm is for one exact post: another price or duration since (picked
+    -- here, on the Settings page, or a new front price) needs a new click on Post
+    local c = self.confirm
+    if self.note and price ~= self.notePrice then self.note = nil end     -- about an older price
+    local why
+    if not c then why = nil
+    elseif price ~= c.price then
+        why = (st.mine and (st.ahead or 0) == 0) and "You're first in line now, so nothing was posted."
+            or "The price changed, so nothing was posted. Check it and click Post again."
+    elseif c.duration ~= ns.db.duration then why = "You picked another duration, so nothing was posted. Click Post again."
+    elseif c.kind == "commodity" and c.qty > have then why = "You have fewer in your bags now, so nothing was posted. Click Post again."
+    elseif GetTime() - c.at > 30 then why = "That waited too long, so nothing was posted. Click Post again." end
+    if why then self.confirm, self.note, self.notePrice = nil, why, price end
     local mode = self:Mode()
     if mode == "post" or mode == "confirm" then
+        lines[#lines + 1] = "In your bags: " .. have .. ". One click posts one listing for " .. DurationLabel() .. "."
         local dep
         if kind == "commodity" and C_AuctionHouse.CalculateCommodityDeposit then
             dep = C_AuctionHouse.CalculateCommodityDeposit(o.itemKey.itemID, ns.db.duration, self.qty)
         elseif loc and C_AuctionHouse.CalculateItemDeposit then
             dep = C_AuctionHouse.CalculateItemDeposit(loc, ns.db.duration, 1)
         end
-        if dep then lines[#lines + 1] = "Deposit: " .. Money(dep) end
+        if dep then lines[#lines + 1] = "Deposit: " .. Money(dep) .. "." end
+        lines[#lines + 1] = ns.db.repostPrice == "under" and "That's 1 copper under the front price, so yours sells first."
+            or "The newest listing at a price sells first, so this puts you back in front."
     elseif mode == "cancel" then
         local id = ns.FrontAuction(key)
         local cost = id and C_AuctionHouse.GetCancelCost and C_AuctionHouse.GetCancelCost(id)
@@ -209,11 +303,7 @@ function panel:Refresh()
         lines[#lines + 1] = "Waiting for it to come back by mail. Open this again once it's in your bags."
     end
     self.info:SetText(table.concat(lines, "\n"))
-
-    local showQty = (mode == "post") and kind == "commodity"
-    for _, w in ipairs({ self.qtyLabel, self.minus, self.qtyText, self.plus, self.all }) do
-        if showQty then w:Show() else w:Hide() end
-    end
+    infoRow.h = math.max(18, self.info:GetStringHeight() or 60)
     self.qtyText:SetText(tostring(self.qty))
 
     local warn = ""
@@ -223,10 +313,15 @@ function panel:Refresh()
     if (mode == "post" or mode == "confirm") and not fresh then
         warn = C.grey .. "Checking the current price..." .. C.r
     end
+    if self.note then warn = C.gold .. self.note .. C.r .. (warn ~= "" and ("\n" .. warn) or "") end
     self.warn:SetText(warn)
+    warnRow.h = math.max(18, self.warn:GetStringHeight() or 18)
+    for _, list in ipairs({ self.priceChoice, self.lastsChoice, { self.minus, self.plus, self.all } }) do
+        for _, b in ipairs(list) do b:SetEnabled(mode ~= "confirm") end
+    end
 
     if mode == "confirm" then
-        self.action:SetText("Confirm post")
+        self.action:SetText("Confirm: post " .. self.confirm.qty .. " at " .. Money(self.confirm.price))
         self.action:SetEnabled(true)
     elseif mode == "post" then
         self.action:SetText("Post " .. self.qty .. " at " .. (price and Money(price) or "?"))
@@ -239,7 +334,7 @@ function panel:Refresh()
         self.action:SetText("Waiting for mail")
         self.action:SetEnabled(false)
     end
-    if o.waiting then self.forget:Show() else self.forget:Hide() end
+    self:Layout()
 end
 
 -- The click: exactly one cancel, post or confirm.
@@ -247,6 +342,7 @@ function panel:DoAction()
     local key = self.key
     local o = key and ns.owned[key]
     if not o then return end
+    self.note = nil
     local mode = self:Mode()
     local st = ns.status[key] or {}
     if mode == "confirm" then
@@ -301,27 +397,21 @@ function panel:DoAction()
             ns.waiting[key] = { itemKey = o.itemKey, link = o.link, kind = self.kind, at = time(), cancelledID = id }
         end
         ns.Print("Cancelled. " .. (o.link or "The item") .. " comes back by mail; MeFirst offers Post again once it's in your bags.")
-        self:Hide()
+        self:Done()
         if ns.RefreshAndCheck then ns.RefreshAndCheck() end
     end
 end
 
 -- the waiting line clears once the new auction shows up in my auction list
 function panel:Posted()
-    self:Hide()
+    self:Done()
 end
 
 function ns.ShowRepost(key)
-    if panel.key ~= key then panel.confirm = nil panel.qty = nil end
+    panel.confirm, panel.note = nil, nil
+    if panel.key ~= key then panel.qty = nil end
     panel.key = key
-    panel:ClearAllPoints()
-    if ns.main and ns.main:IsShown() then
-        panel:SetPoint("TOPLEFT", ns.main, "TOPRIGHT", 4, 0)
-    else
-        panel:SetPoint("CENTER")
-    end
-    panel:Show()
-    panel:Raise()
+    if ns.main.isOpen then ns.GoTo("repost", 60) else ns.ShowMain("repost") end
     panel:Refresh()
     -- price older than a minute: check just this item again (it waits its turn)
     local st = ns.status[key]
@@ -333,7 +423,7 @@ function ns.ShowRepost(key)
 end
 
 function ns.UpdateRepost()
-    if panel:IsShown() then panel:Refresh() end
+    if ns.page == "repost" and panel.key and ns.main:IsShown() then panel:Refresh() end
 end
 
 -- something worth offering a repost for: someone ahead, or a cancelled listing back in my bags

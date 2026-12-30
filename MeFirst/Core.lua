@@ -9,7 +9,7 @@
 -- scans while you are standing at the auctioneer.
 
 local ADDON, ns = ...
-ns.VERSION = "1.3.2"
+ns.VERSION = "1.5.0"
 
 ns.C = {
     green = "|cff3fbf3f", red = "|cffff4040", grey = "|cff9d9d9d",
@@ -21,7 +21,7 @@ ns.DEFAULTS = {
     auto          = true,       -- rescan automatically while the AH is open
     interval      = 60,         -- seconds between automatic rescans
     pauseBuying   = true,       -- skip auto rescans while you are on a buy or sell screen
-    alertMode     = "any",      -- "any" = undercut or posted after you, "undercut" = cheaper only
+    alertMode     = "any",      -- "any" = both, "undercut" = cheaper only, "newer" = posted after you only
     whisper       = true,       -- whisper the alert
     whisperTarget = "",         -- "" = yourself, otherwise a character name (Name or Name-Realm)
     noise         = true,       -- noisemaker on
@@ -31,7 +31,9 @@ ns.DEFAULTS = {
     flash         = true,       -- flash the WoW icon on the taskbar
     banner        = true,       -- centre-screen warning
     chat          = true,       -- print the alert in your chat window
-    attach        = true,       -- stick the status window to the AH
+    attach        = true,       -- live in a tab on the AH's edge (tabSpot: where, once moved)
+    animate       = true,       -- the drawer slides, pages glide in
+    collapsed     = true,       -- that tab is tucked away (remembered, not a setting)
     guideSeen     = false,      -- first-launch guide finished
     setupDone     = false,      -- first-time setup finished (or skipped)
     repostPrice   = "match",    -- "match" the front price, or "under" it by 1 copper
@@ -61,8 +63,23 @@ ns.DURATIONS = {
 }
 ns.MODES = {
     { key = "any",      label = "Undercut or posted after me" },
-    { key = "undercut", label = "Only when undercut" },
+    { key = "undercut", label = "Someone undercuts me" },
+    { key = "newer",    label = "Someone posts after me" },
 }
+-- the two reasons to alert, each on or off by itself
+ns.WHY = {
+    { key = "undercut", label = "Someone undercuts me", tip = "They list it cheaper than you." },
+    { key = "newer", label = "Someone posts after me", tip = "They list it at your price after you did, so theirs sells first. Gear sells by price only, so for gear only undercuts alert." },
+}
+function ns.AlertsOn(why) return ns.db.alertMode ~= (why == "newer" and "undercut" or "newer") end
+-- one always stays on: to stop alerts altogether there are the alert switches
+function ns.ToggleWhy(why)
+    local other = why == "newer" and "undercut" or "newer"
+    if not ns.AlertsOn(why) then ns.db.alertMode = "any"
+    elseif ns.AlertsOn(other) then ns.db.alertMode = other end
+end
+-- the same choices, short enough to sit side by side in the drawer
+ns.REPOST_SHORT = { { key = "match", label = "Match the front" }, { key = "under", label = "1 copper under" } }
 
 local MAX_WHISPERS_PER_SCAN = 5
 local MIN_INTERVAL, MAX_INTERVAL = 15, 600
@@ -175,7 +192,7 @@ end
 -- A unit's full two-part name. The game may give the surname in several
 -- places, so try them all (as Command Center does), but never the realm.
 function ns.UnitFullName(unit)
-    local function ok(v) return type(v) == "string" and v ~= "" and not (issecretvalue and issecretvalue(v)) end
+    local function ok(v) return not (issecretvalue and issecretvalue(v)) and type(v) == "string" and v ~= "" end
     local main, second = UnitName(unit)
     if not ok(main) then return nil end
     local whole = ns.CleanName(main)
@@ -251,7 +268,7 @@ function ns.Whisper(msg)
     if not target or target == "" then
         if not ns.noTargetSaid then
             ns.noTargetSaid = true
-            Print(C.red .. "Couldn't work out who to whisper. Set a name in Settings (Whisper to)." .. C.r)
+            Print(C.red .. "Couldn't work out who to whisper. Set a name on the Alerts page." .. C.r)
         end
         return false
     end
@@ -289,7 +306,8 @@ end
 -- once (Command Center's Messenger does the same); otherwise say why.
 ns.rawNames = {}     -- NameKey -> the exact spelling the game last used for them
 function ns.NoteRawName(sender)
-    if type(sender) ~= "string" or sender == "" or (issecretvalue and issecretvalue(sender)) then return end
+    -- secret test first: comparing a secret value is itself an error
+    if (issecretvalue and issecretvalue(sender)) or type(sender) ~= "string" or sender == "" then return end
     local k = ns.NameKey(sender)
     if k then ns.rawNames[k] = sender end
 end
@@ -411,12 +429,21 @@ local function HoldGone(key)
     return next(ns.owned) ~= nil or ns.ownedAnswered == true
 end
 ns.HoldGone = HoldGone
+-- is anybody ahead for a reason you want to hear about?
+local function StillMatters(st, h)
+    -- my listing is past the first results: go by what the alert was held for
+    if st and st.unsure and h and h.why then
+        return (h.why.undercut and ns.AlertsOn("undercut")) or (h.why.newer and ns.AlertsOn("newer")) or false
+    end
+    if not st or st.unsure or not (st.cheap or st.tied) then return true end      -- not known: better told than not
+    return (ns.AlertsOn("undercut") and (st.cheap or 0) > 0) or (ns.AlertsOn("newer") and (st.tied or 0) > 0) or false
+end
 local MAX_EXTRA = 600   -- never hold longer than the wait plus 10 minutes
 
 local function QuietCheck(key, token)
     local h = ns.held[key]
     if not h or h.token ~= token or not AHOpen() then return end
-    if HoldGone(key) then ns.held[key] = nil return end
+    if HoldGone(key) or not StillMatters(ns.status[key], h) then ns.held[key] = nil return end
     local now, wait = GetTime(), ns.SpamWait()
     local busy = ns.db.pauseBuying and ns.IsBusy()
     if (busy and now - h.last >= wait + 30) or now - h.first >= wait + MAX_EXTRA then
@@ -434,9 +461,10 @@ local function Hold(a)
     local now = GetTime()
     local h = ns.held[a.key]
     if not h then
-        h = { first = now, rises = 0, token = 0 }
+        h = { first = now, rises = 0, token = 0, why = {} }
         ns.held[a.key] = h
     end
+    if a.why then h.why[a.why] = true end
     h.last, h.rises, h.token = now, h.rises + 1, h.token + 1
     h.wall = time and time() or nil
     h.link, h.word, h.ahead, h.front, h.mine = a.link, a.word, a.ahead, a.front, a.mine
@@ -454,12 +482,15 @@ function ns.SpamCheck(key, alert, st)
         return nil
     end
     if not h then return nil end
-    if not st or (st.ahead or 0) == 0 then
-        ns.held[key] = nil            -- first again (it sold, or you reposted): nothing to say
+    if not st or (st.ahead or 0) == 0 or not StillMatters(st, h) then
+        ns.held[key] = nil            -- first again (it sold, or you reposted), or not a reason to alert: nothing to say
         return nil
     end
     local wait = ns.SpamWait()
     local seen = st.at or GetTime()
+    -- somebody is still posting ahead of you, for the reason you don't alert on: that
+    -- isn't an alert, but it isn't quiet either
+    if st.rise then h.last = math.max(h.last, seen) end
     if seen - h.last >= wait - 0.5 then
         ns.held[key] = nil
         return ReleaseMsg(h, st, "Nobody has posted it ahead of you for " .. ns.WaitText(wait) .. ", so it should be safe to repost.")
@@ -473,7 +504,7 @@ function ns.ReleaseHeld()
     local out = {}
     for key, h in pairs(ns.held) do
         local st = ns.status and ns.status[key]
-        if not HoldGone(key) and ((st and st.ahead) or h.ahead or 0) > 0 then
+        if not HoldGone(key) and StillMatters(st, h) and ((st and st.ahead) or h.ahead or 0) > 0 then
             out[#out + 1] = ReleaseMsg(h, st, "The auction house closed before MeFirst could see whether they stopped, so check before you repost.")
         end
     end
@@ -614,7 +645,8 @@ function ns.RemoveAlt(name)
     end
     return false
 end
-function ns.AltsText()
+-- my characters: those on this account (sorted), and the ones typed in
+function ns.CharLists()
     local list, seen = {}, {}
     for _, n in pairs(ns.db.chars or {}) do
         if type(n) == "string" and not seen[ns.NameKey(n) or ""] then seen[ns.NameKey(n) or ""] = true list[#list + 1] = n end
@@ -622,6 +654,10 @@ function ns.AltsText()
     table.sort(list)
     local typed = {}
     for _, n in ipairs(ns.db.alts or {}) do typed[#typed + 1] = n end
+    return list, typed
+end
+function ns.AltsText()
+    local list, typed = ns.CharLists()
     local out = (#list > 0) and table.concat(list, ", ") or "none yet"
     if #typed > 0 then out = out .. "; other account: " .. table.concat(typed, ", ") end
     return out
@@ -728,7 +764,7 @@ end
 
 -- Pure decision step, kept separate so it can be tested.
 -- prev = what was kept for this item last time, or nil. opts:
---   mode      "any" or "undercut"
+--   mode      "any", "undercut" or "newer"
 --   countTies false for gear (buyers pick gear by price, so a newer listing at
 --             my price is shown as tied and never alerts)
 --   unitWord  "unit" or "listing"
@@ -785,15 +821,17 @@ function ns.Judge(rows, link, prev, opts)
         local state = {}
         for k, v in pairs(p) do state[k] = v end
         state.missing = true
+        if mode == "newer" then state.missAlerted = math.max(p.missAlerted or 0, cheaper) end   -- seen, not told
         local already = p.missAlerted or 0
+        state.missPeak = math.max(p.missPeak or 0, cheaper)     -- the most seen, told or not
         local lowest
         for _, r in ipairs(rows) do if r.others > 0 then lowest = r.price break end end
         local st = { text = C.red .. "over " .. ns.Count(cheaper, word) .. " ahead" .. C.r .. C.grey .. "  your listing is past the first results" .. C.r,
-            ahead = cheaper, front = lowest }
-        if not p.missing and cheaper > already then
+            ahead = cheaper, front = lowest, cheap = cheaper, unsure = true, rise = cheaper > (p.missPeak or 0) }
+        if mode ~= "newer" and not p.missing and cheaper > already then
             state.missAlerted = cheaper
             local msg = string.format("[MeFirst] %s: you've been undercut. Over %s are cheaper than yours.", link or "item", ns.Count(cheaper, word))
-            return st, { msg = msg, link = link }, state
+            return st, { msg = msg, link = link, why = "undercut" }, state
         end
         return st, nil, state
     end
@@ -831,15 +869,18 @@ function ns.Judge(rows, link, prev, opts)
     local ac, an, af = 0, 0, nil
     if not fresh then ac, an, af = p.ac or 0, p.an or 0, p.af end
     local why
-    if cheaper > 0 and (af == nil or front < af or cheaper > ac) then why = "undercut you" end
-    if not why and countTies and mode ~= "undercut" and newer > an then why = "posted after you" end
+    local undercut = cheaper > 0 and (af == nil or front < af or cheaper > ac)
+    local after = countTies and newer > an
+    if undercut and mode ~= "newer" then why = "undercut you" end
+    if not why and after and mode ~= "undercut" then why = "posted after you" end
 
     local tieAhead = countTies and newer or 0
     local ahead = cheaper + tieAhead
     local state = {
         mine = mine, myAt = myAt, base = base, names = names, alts = altsNow, namesKnown = namesKnown, late = late, missing = false, fresh = fresh,
         missAlerted = (not fresh) and p.missAlerted or nil,
-        ac = (why or cheaper == 0) and cheaper or math.min(ac, cheaper),
+        missPeak = (not fresh) and p.missPeak or nil,
+        ac = (why or mode == "newer" or cheaper == 0) and cheaper or math.min(ac, cheaper),
         af = (cheaper > 0) and front or nil,
         an = (why or mode == "undercut" or not countTies) and newer or math.min(an, newer),
     }
@@ -851,16 +892,19 @@ function ns.Judge(rows, link, prev, opts)
     if late then notes = notes .. C.grey .. "  (first checked late, may be off)" .. C.r end
     local st
     if ahead == 0 then
-        st = { text = C.green .. "FIRST in line" .. C.r .. " @ " .. Money(mine) .. notes, ahead = 0, mine = mine }
+        st = { text = C.green .. "FIRST in line" .. C.r .. " @ " .. Money(mine) .. notes, ahead = 0, mine = mine,
+            short = "First in line at " .. Money(mine) .. (late and ", may be off" or "") }
     else
         local amount = approx and ("some " .. word .. "s") or ns.Count(ahead, word)
+        local short = amount .. " ahead, front " .. Money(front or mine)
         st = { text = C.red .. amount .. " ahead" .. C.r .. "  front " .. Money(front or mine)
-            .. " / you " .. Money(mine) .. notes, ahead = ahead, front = front or mine, mine = mine }
+            .. " / you " .. Money(mine) .. notes, ahead = ahead, front = front or mine, mine = mine, short = short }
     end
+    st.cheap, st.tied, st.rise = cheaper, tieAhead, undercut or after
     if why then
         local msg = string.format("[MeFirst] %s: someone %s. %s%s ahead of you. Front: %s | Yours: %s",
             link or "item", why, "", approx and ("Some " .. word .. "s") or ns.Count(ahead, word), Money(front or mine), Money(mine))
-        return st, { msg = msg, link = link }, state
+        return st, { msg = msg, link = link, why = (undercut and mode ~= "newer") and "undercut" or "newer" }, state
     end
     return st, nil, state
 end
@@ -1039,7 +1083,14 @@ RunNext = function()
 
     C_Timer.After(6, function()
         if pending and pending.token == myToken then
-            ns.status[key] = { text = C.grey .. "no answer, will retry" .. C.r, ahead = 0 }
+            -- keep what was last known: no answer doesn't mean I'm first again
+            local was = ns.status[key] or {}
+            -- ...unless I've posted since: then it's about my old place in line, and
+            -- offering the same repost again could cost a second deposit
+            local mineNow = ns.owned[key]
+            if mineNow and (mineNow.newestCreatedG or 0) > (was.at or 0) then was = {} end
+            ns.status[key] = { text = C.grey .. "no answer, will retry" .. C.r,
+                ahead = was.ahead or 0, front = was.front, mine = was.mine, at = was.at, cheap = was.cheap, tied = was.tied, unsure = was.unsure, short = "No answer, will retry" }
             -- a new post that never gets an answer stops asking after two tries
             ns.tries[key] = (ns.tries[key] or 0) + 1
             if ns.tries[key] >= 2 then ns.needCheck[key] = nil ns.tries[key] = nil ns.handled[key] = time() end
@@ -1050,6 +1101,7 @@ RunNext = function()
 end
 
 local function OnResults(kind, itemID, itemKey)
+    if type(itemID) ~= "number" then return end   -- hidden or missing: nothing to file it under
     ns.resultsAt[itemID] = GetTime()
     -- gear: Blizzard's Sell list answers under a different key (level cleared),
     -- so each key keeps its own answer time
@@ -1096,7 +1148,7 @@ end
 local QUALITY_COLOR = { [0] = "ff9d9d9d", "ffffffff", "ff1eff00", "ff0070dd", "ffa335ee", "ffff8000", "ffe6cc80", "ff00ccff" }
 ns.loadAsked = {}   -- itemID -> GetTime() of our last load request
 function ns.ItemLink(itemKey, given, noRequest)
-    if type(given) == "string" and given ~= "" and not (issecretvalue and issecretvalue(given)) then return given, true end
+    if not (issecretvalue and issecretvalue(given)) and type(given) == "string" and given ~= "" then return given, true end
     local id = itemKey and itemKey.itemID
     if not id then return nil, false end
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -1134,6 +1186,44 @@ function ns.FillNames(itemID)
     if changed and ns.UpdateMain then ns.UpdateMain() end
 end
 
+-- a plain number from the game, or nil (never touches a secret value)
+local function PlainNumber(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return type(v) == "number" and v or nil
+end
+
+-- "1h 5m", "42m"
+function ns.Span(sec)
+    local m = math.floor((sec or 0) / 60)
+    if m < 1 then return "under 1m" end
+    if m < 60 then return m .. "m" end
+    return math.floor(m / 60) .. "h" .. (m % 60 > 0 and (" " .. m % 60 .. "m") or "")
+end
+
+-- How long my auctions of an item still run: the text for the soonest one, whether
+-- that's under an hour, how many are up, and the text for the last one.
+-- The game gives exact seconds, or only a rough band ("2h to 12h").
+local BANDS = { [0] = "under 30m", [1] = "30m to 2h", [2] = "2h to 12h", [3] = "over 12h" }
+function ns.TimeLeft(o)
+    if not o or o.waiting then return nil end
+    local n, first, last, low, high = 0, nil, nil, nil, nil
+    for id in pairs(o.prices or {}) do
+        n = n + 1
+        local e, b = o.ends and o.ends[id], o.band and o.band[id]
+        if e then first, last = math.min(first or e, e), math.max(last or e, e)
+        elseif b then low, high = math.min(low or b, b), math.max(high or b, b) end
+    end
+    local now = GetTime()
+    -- some exact and some rough: put them all in the rough words, so they can be ordered
+    if low and first then
+        local function Band(e) local s = e - now return s < 1800 and 0 or s < 7200 and 1 or s < 43200 and 2 or 3 end
+        low, high = math.min(low, Band(first)), math.max(high, Band(last))
+    end
+    if low then return BANDS[low], low == 0, n, BANDS[high] end
+    if not first then return nil end
+    return ns.Span(first - now), first - now < 3600, n, ns.Span(last - now)
+end
+
 local function RebuildOwned()
     ownedAtG = GetTime()
     local list = C_AuctionHouse.GetOwnedAuctions and C_AuctionHouse.GetOwnedAuctions() or {}
@@ -1154,6 +1244,16 @@ local function RebuildOwned()
             o.prices[id] = a.buyoutAmount
             o.qty = o.qty or {}
             o.qty[id] = a.quantity or 1
+            local secs, band = PlainNumber(a.timeLeftSeconds), PlainNumber(a.timeLeft)
+            if secs then
+                -- the list can be an older copy: an auction never gets longer, so the earliest end is right
+                local was = ns.owned[k] and ns.owned[k].ends and ns.owned[k].ends[id]
+                o.ends = o.ends or {}
+                o.ends[id] = math.min(was or math.huge, GetTime() + secs)
+            elseif band and BANDS[band] then
+                o.band = o.band or {}
+                o.band[id] = band
+            end
             local madeG = ns.createdAtG[id]
             if madeG and (not o.newestCreatedG or madeG > o.newestCreatedG) then o.newestCreatedG = madeG end
             local made = ns.createdAt[id]
@@ -1351,8 +1451,9 @@ ns.MIN_INTERVAL, ns.MAX_INTERVAL = MIN_INTERVAL, MAX_INTERVAL
 
 function ns.ResetSettings()
     for k, v in pairs(ns.DEFAULTS) do
-        if k ~= "guideSeen" and k ~= "setupDone" then ns.db[k] = v end
+        if k ~= "guideSeen" and k ~= "setupDone" and k ~= "collapsed" then ns.db[k] = v end
     end
+    ns.db.tabSpot = nil      -- the tab goes back to the right edge
     ns.RestartTicker()
 end
 
@@ -1370,7 +1471,21 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "AUCTION_HOUSE_SHOW", "AUCT
     pcall(core.RegisterEvent, core, e)   -- an event this client lacks must not stop the others
 end
 
-core:SetScript("OnEvent", function(self, event, ...)
+-- WoW 12 can hand addons "secret" values (a whisper's sender, for example)
+-- that can't be compared or read. Drop them before any handler sees them,
+-- so no handler can trip over one: a nil just means "not known".
+local function NoSecrets(...)
+    local n = select("#", ...)
+    if not issecretvalue or n == 0 then return ... end
+    local t = { ... }
+    for i = 1, n do if issecretvalue(t[i]) then t[i] = nil end end
+    return unpack(t, 1, n)
+end
+ns.NoSecrets = NoSecrets
+
+local OnEvent
+core:SetScript("OnEvent", function(self, event, ...) return OnEvent(self, event, NoSecrets(...)) end)
+OnEvent = function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= ADDON then return end
         MeFirstDB = type(MeFirstDB) == "table" and MeFirstDB or {}
@@ -1448,7 +1563,7 @@ core:SetScript("OnEvent", function(self, event, ...)
     elseif event == "AUCTION_HOUSE_SHOW" then
         ns.ahOpen = true
         HookDisplayMode()
-        if ns.ShowMain then ns.ShowMain() end
+        if ns.OpenAtAH then ns.OpenAtAH() end
         ns.StartScan(true)
         ns.RestartTicker()
 
@@ -1467,7 +1582,18 @@ core:SetScript("OnEvent", function(self, event, ...)
     elseif event == "OWNED_AUCTIONS_UPDATED" then
         RebuildOwned()
         if not wantScan then ns.ReadHeldRows() end
-        if wantScan then BeginQueue() else Refresh() end
+        if wantScan then BeginQueue() else
+            -- the first answer can be an empty or half list (the check then ran on that):
+            -- whatever turns up afterwards gets its check now, not at the next round
+            if ns.db.auto and lastFinishAt and AHOpen() then
+                local late = false
+                for k, o in pairs(ns.owned) do
+                    if not o.waiting and not ns.status[k] then ns.needCheck[k] = true late = true end
+                end
+                if late then C_Timer.After(1, function() ns.CheckNewPosts() end) end
+            end
+            Refresh()
+        end
 
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
         OnResults("commodity", (...), nil)
@@ -1496,7 +1622,7 @@ core:SetScript("OnEvent", function(self, event, ...)
     elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
         AfterPost(tonumber((...)))
     end
-end)
+end
 
 ---------------------------------------------------------------------------
 -- Slash commands
@@ -1535,7 +1661,7 @@ SlashCmdList.MEFIRST = function(msg)
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
         if ns.ShowOptions then ns.ShowOptions() end
     elseif cmd == "help" or cmd == "guide" then
-        if ns.ShowGuide then ns.ShowGuide(tonumber(arg) or 1) end
+        if ns.ShowGuide then ns.ShowGuide(tonumber(arg)) end
     elseif cmd == "test" then
         ns.TestAlert()
     elseif cmd == "auto" then

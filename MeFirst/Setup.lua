@@ -38,23 +38,22 @@ s.counter:SetPoint("BOTTOM", 0, 18)
 local function Panel()
     local p = CreateFrame("Frame", nil, s)
     p:SetSize(W - 32, 200)
-    p:SetPoint("BOTTOMLEFT", 16, 46)
+    p:SetPoint("TOPLEFT", s.body, "BOTTOMLEFT", 0, -14)    -- right under the text, however long it runs
     p:Hide()
     return p
 end
 
 local function Check(p, text, key, x, y, after)
-    local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
-    cb:SetPoint("TOPLEFT", x, y)
+    local cb = ns.Switch(p)
+    cb:SetPoint("TOPLEFT", x, y - 3)
     local fs = ns.Label(p, text)
-    fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+    fs:SetPoint("LEFT", cb, "RIGHT", 9, 0)
     cb:SetScript("OnClick", function(self)
         ns.db[key] = self:GetChecked() and true or false
         if after then after() end
         Changed()
     end)
-    refreshers[#refreshers + 1] = function() cb:SetChecked(ns.db[key] and true or false) end
+    refreshers[#refreshers + 1] = function() cb:SetChecked(ns.db[key] and true or false) cb:Look() end
     cb.key = key
     return cb
 end
@@ -116,11 +115,8 @@ local function Note(p, x, y, width)
 end
 
 local function NameBox(p, name, x, y, width)
-    local box = CreateFrame("EditBox", name, p, "InputBoxTemplate")
-    box:SetSize(width, 22)
-    box:SetPoint("TOPLEFT", x, y)
-    box:SetAutoFocus(false)
-    box:SetMaxLetters(60)
+    local box = ns.Input(p, name, width)
+    box:SetPoint("TOPLEFT", x, y + 2)
     return box
 end
 
@@ -154,7 +150,7 @@ Step("Scanning",
     C.gold .. "Rescan automatically" .. C.r .. ": while the auction house is open, MeFirst checks your auctions on a timer. Turn it off if you'd rather press Scan now yourself.\n\n"
     .. C.gold .. "Every" .. C.r .. ": how often it checks (15 seconds to 10 minutes). Shorter catches people sooner; longer is lighter. 60 seconds suits most people. MeFirst also waits a few seconds whenever another addon searches, so it never gets in their way.\n\n"
     .. C.gold .. "Pause while I'm buying or selling" .. C.r .. ": automatic checks wait while you're on a Buy or Sell screen, so they don't change what you're looking at. They run as soon as you leave. Scan now always works.\n\n"
-    .. C.gold .. "Stick the status window to the auction house" .. C.r .. ": the small MeFirst window sits beside the auction house. Off: drag it anywhere and it stays there.",
+    .. C.gold .. "Keep MeFirst in a tab" .. C.r .. ": a small tab on the right edge of the auction house. Click it to open or close the MeFirst window. Hold Alt and drag it to put it on another side. It shows a red number when someone is ahead of you. Off: a normal window you can drag anywhere. " .. C.gold .. "Animations" .. C.r .. ": the drawer slides and pages glide in.",
     function(p)
         Check(p, "Rescan automatically", "auto", 0, -10, function() if ns.RestartTicker then ns.RestartTicker() end end)
         Stepper(p, "Every", 0, -42, function() return ns.db.interval .. " seconds" end, function(d)
@@ -163,17 +159,24 @@ Step("Scanning",
             ns.SetInterval(v + d * step)
         end)
         Check(p, "Pause automatic checks while I'm buying or selling", "pauseBuying", 0, -74)
-        Check(p, "Stick the status window to the auction house", "attach", 0, -104, function() if ns.PlaceMain and ns.main and ns.main:IsShown() then ns.PlaceMain() end end)
+        Check(p, "Keep MeFirst in a tab on the auction house", "attach", 0, -104, function() ns.DockChanged() end)
+        Check(p, "Animations", "animate", 0, -134)
     end)
 
 -- 3 -------------------------------------------------------------------------
 Step("What counts as getting ahead of you",
-    C.gold .. "Undercut or posted after me" .. C.r .. " (recommended): you're warned when someone lists cheaper than you, AND when someone lists at your exact price after you (on Forever they sell before you).\n\n"
-    .. C.gold .. "Only when undercut" .. C.r .. ": you're only warned about cheaper listings. Same-price newcomers still show on the status line, but don't alert.\n\n"
-    .. "Each new seller that gets ahead of you is reported once, so you aren't told the same thing every scan. Gear works by price only, because buyers pick gear by price.\n\n"
+    "Pick one or both. Both is recommended.\n\n"
+    .. C.gold .. "Someone undercuts me" .. C.r .. ": you're warned when someone lists cheaper than you.\n\n"
+    .. C.gold .. "Someone posts after me" .. C.r .. ": you're warned when someone lists at your exact price after you did (on Forever they sell before you).\n\n"
+    .. "The one you leave off still shows on the item's line, it just doesn't alert. One of them always stays on.\n\n"
+    .. "Each new seller that gets ahead of you is reported once, so you aren't told the same thing every scan. Gear works by price only, because buyers pick gear by price, so for gear only undercuts alert.\n\n"
     .. "Your own characters never count as competition: you'll set those up in a later step.",
     function(p)
-        Cycle(p, "Alert me when", 0, -10, 220, function() return ns.MODES end, "alertMode")
+        local l = ns.Label(p, "Tell me when")
+        l:SetPoint("TOPLEFT", 0, -10)
+        local pick = ns.WhenChoice(p, 0, -34)
+        ns.setupWhen = pick
+        refreshers[#refreshers + 1] = pick.Update
     end)
 
 -- 4 -------------------------------------------------------------------------
@@ -201,7 +204,7 @@ Step("Whispers",
         end
         whisperBox:SetScript("OnEnterPressed", function(self) self.handled = true self:ClearFocus() save(self) end)
         whisperBox:SetScript("OnEscapePressed", function(self) self.handled = true self:ClearFocus() Changed() end)
-        whisperBox:SetScript("OnEditFocusLost", function(self)
+        whisperBox:HookScript("OnEditFocusLost", function(self)
             if self.handled then self.handled = nil return end
             save(self)
         end)
@@ -284,7 +287,7 @@ Step("Spam protection",
 
 -- 8 -------------------------------------------------------------------------
 Step("Repost to be first",
-    "When someone is ahead of you, the item's line in the MeFirst window gets a button:\n\n"
+    "When someone is ahead of you, click the item in MeFirst to open its repost page. What it offers:\n\n"
     .. C.gold .. "Repost" .. C.r .. " (you have more in your bags): posts a new listing at the price below. The newest listing sells first, so that puts you back in front.\n"
     .. C.gold .. "Cancel" .. C.r .. " (none in your bags): cancels your listing so you can post it again. The item comes back by mail, which can take a while, and the game keeps the deposit. When it arrives, the line offers " .. C.gold .. "Post" .. C.r .. ".\n\n"
     .. "Every click does exactly one thing, and nothing is ever posted or cancelled without your click (the game requires that).\n\n"
@@ -340,7 +343,7 @@ Step("Your characters",
 -- 10 ------------------------------------------------------------------------
 local summary
 Step("All set",
-    "Here's how MeFirst is set up. Open the auction house and it starts watching. Your status window shows each auction: " .. C.green .. "FIRST in line" .. C.r .. ", or how many are ahead of you, with a Repost button.\n\n"
+    "Here's how MeFirst is set up. Open the auction house and it starts watching. Click the MeFirst tab on its edge to open the window, which shows each auction: " .. C.green .. "FIRST in line" .. C.r .. ", or how many are ahead of you. Click one you're behind on to repost it.\n\n"
     .. C.gold .. "/mf" .. C.r .. " opens the window, " .. C.gold .. "/mf settings" .. C.r .. " changes any of this, " .. C.gold .. "/mf help" .. C.r .. " opens the guide, and " .. C.gold .. "/mf setup" .. C.r .. " runs this again.",
     function(p)
         summary = Note(p, 0, -4)
@@ -351,7 +354,7 @@ Step("All set",
             local db = ns.db
             local target, isMe = ns.WhisperTarget()
             local lines = {
-                "Scanning: " .. OnOff(db.auto) .. ", every " .. db.interval .. " s; pauses while buying/selling: " .. OnOff(db.pauseBuying) .. "; window stuck to the AH: " .. OnOff(db.attach),
+                "Scanning: " .. OnOff(db.auto) .. ", every " .. db.interval .. " s; pauses while buying/selling: " .. OnOff(db.pauseBuying) .. "; tab on the AH: " .. OnOff(db.attach) .. "; animations: " .. OnOff(db.animate),
                 "Alerts when: " .. Label(ns.MODES, db.alertMode),
                 "Whisper: " .. OnOff(db.whisper) .. (db.whisper and (" to " .. (isMe and ("you (" .. (target or "?") .. ")") or (target or "?"))) or ""),
                 "Sound: " .. OnOff(db.noise) .. (db.noise and (" (" .. ns.FindSound(db.sound).label .. ", " .. db.repeats .. "x, " .. db.channel .. ")") or "") .. "; taskbar flash: " .. OnOff(db.flash),
@@ -388,7 +391,7 @@ function s:Go(n)
     self.step = n
     for i, st in ipairs(STEPS) do if i == n then st.panel:Show() else st.panel:Hide() end end
     local st = STEPS[n]
-    self.title:SetText(C.green .. "MeFirst setup" .. C.r .. "  " .. st.title)
+    self.title:SetText("MeFirst setup: " .. st.title)
     self.body:SetText(st.text)
     self.counter:SetText(C.grey .. "Step " .. n .. " of " .. #STEPS .. C.r)
     self.prev:SetEnabled(n > 1)
